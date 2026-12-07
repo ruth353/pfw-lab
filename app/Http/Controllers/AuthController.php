@@ -1,15 +1,18 @@
 <?php
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use GuzzleHttp\Client;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Socialite\Facades\Socialite;
 
 class AuthController extends Controller
 {
     public function index()
     {
         if (Auth::check()) {
-            return redirect()->route('dashboard');
+            return redirect()->route('dashboard.index');
         }
 
         return view('auth.login');
@@ -25,10 +28,9 @@ class AuthController extends Controller
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $request->session()->regenerate();
 
-            // Data tambahan ini terpisah dari status autentikasi
             session(['last_login' => now()]);
 
-            return redirect()->intended(route('dashboard'))
+            return redirect()->intended(route('dashboard.index'))
                 ->with('success', 'Login berhasil!');
         }
 
@@ -40,9 +42,46 @@ class AuthController extends Controller
     public function logout(Request $request)
     {
         Auth::logout();
+
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login');
+        return redirect()->route('auth.index');
     }
+
+    public function redirectToGoogle()
+    {
+        return Socialite::driver('google')->redirect();
+
+    }
+
+    public function handleGoogleCallback()
+    {
+        //$googleUser = Socialite::driver('google')->user();
+
+        $googleUser = Socialite::driver('google')
+            ->setHttpClient(new Client(['verify' => false]))
+            ->stateless()
+            ->user();
+
+        $email_user = $googleUser->email;
+
+        dd($email_user);
+
+        //-cek email apakah ada
+        $user = User::where('email', $email_user)->first();
+
+        //-jika ada -> rediract dashboard
+        if ($user) {
+            Auth::login($user);
+            session(['last_login' => now()]);
+            return redirect()->intended(route('dashboard.index'));
+        }
+
+// - jika tidak -> redirect ke halaman login + info errornya
+        return redirect()->route('auth.login')
+            ->withErrors('Email ' . $email_user . ' tidak dikenali!');
+    }
+
+    /** Kode untuk autentikasi dan redirect */
 }
